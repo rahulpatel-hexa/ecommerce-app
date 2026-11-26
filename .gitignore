@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+.claude/
+.windsurf/
+.agents/
+
+b02
+commands
+f01

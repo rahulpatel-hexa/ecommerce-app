@@ -1,0 +1,50 @@
+import { ErrorRequestHandler } from 'express';
+import { ZodError } from 'zod';
+import { Prisma } from '../generated/prisma/client';
+import { env } from '../config/env';
+import { HTTP_STATUS } from '../constants/httpStatus';
+import { ApiError } from '../utils/ApiError';
+
+export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+  let statusCode: number = HTTP_STATUS.INTERNAL_SERVER_ERROR;
+  let message = 'Internal server error';
+  let errors: unknown;
+
+  if (err instanceof ApiError) {
+    statusCode = err.statusCode;
+    message = err.message;
+    errors = err.errors;
+  } else if (err instanceof ZodError) {
+    statusCode = HTTP_STATUS.BAD_REQUEST;
+    message = 'Validation failed';
+    errors = err.issues.map((issue) => ({
+      field: issue.path.join('.'),
+      message: issue.message,
+    }));
+  } else if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    if (err.code === 'P2002') {
+      statusCode = HTTP_STATUS.CONFLICT;
+      message = 'A record with this value already exists';
+    } else if (err.code === 'P2025') {
+      statusCode = HTTP_STATUS.NOT_FOUND;
+      message = 'Record not found';
+    } else if (err.code === 'P2003') {
+      statusCode = HTTP_STATUS.BAD_REQUEST;
+      message = 'Related record does not exist';
+    }
+  } else if (err instanceof SyntaxError && 'body' in err) {
+    statusCode = HTTP_STATUS.BAD_REQUEST;
+    message = 'Invalid JSON in request body';
+  }
+
+  if (statusCode >= 500) {
+    console.error(err);
+  }
+
+  res.status(statusCode).json({
+    success: false,
+    message,
+    ...(errors ? { errors } : {}),
+    ...(env.NODE_ENV === 'development' ? { stack: err?.stack } : {}),
+  });
+};
