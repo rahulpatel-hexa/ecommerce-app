@@ -1,12 +1,23 @@
 import { ApiResponse } from '../../utils/ApiResponse';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { productService } from './product.service';
-import { CreateProductInput } from './product.validation';
+import { CreateProductInput, ListProductsQuery } from './product.validation';
 
 export const productController = {
   create: asyncHandler(async (req, res) => {
     const input: CreateProductInput = req.body;
     const product = await productService.create(input);
     ApiResponse.created(res, product, 'Product created successfully');
+  }),
+
+  getBySlug: asyncHandler(async (req, res) => {
+    const product = await productService.getBySlug(String(req.params.slug));
+    ApiResponse.success(res, product, 'Product fetch successfully');
+  }),
+
+  list: asyncHandler(async (req, res) => {
+    const query: ListProductsQuery = res.locals.query;
+    const { products, meta } = await productService.list(query);
+    ApiResponse.paginated(res, products, meta, 'Products fetched successfully');
   }),
 };

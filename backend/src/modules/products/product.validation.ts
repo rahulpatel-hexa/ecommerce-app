@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { paginationQuerySchema } from '../../validators/common.validation';
 
 const moneySchema = z
   .union([z.string(), z.number()])
@@ -31,4 +32,39 @@ export const createProductSchema = z
     },
   );
 
+const priceFilter = z
+  .string()
+  .trim()
+  .regex(/^\d{1,8}(\.\d{1,2})?$/, 'Must be a valid amount');
+
+export const listProductsQuerySchema = paginationQuerySchema
+  .extend({
+    sort: z.enum(['newest', 'price_asc', 'price_desc', 'name_asc']).default('newest'),
+    categorySlug: z
+      .string()
+      .trim()
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Invalid category slug')
+      .optional(),
+    minPrice: priceFilter.optional(),
+    maxPrice: priceFilter.optional(),
+    inStock: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional(),
+    search: z
+      .string()
+      .trim()
+      .max(50, 'Search term is too long')
+      .optional()
+      .transform((value) => value || undefined),
+  })
+  .refine(
+    (data) =>
+      data.minPrice === undefined ||
+      data.maxPrice === undefined ||
+      Number(data.minPrice) <= Number(data.maxPrice),
+    { message: 'minPrice cannot be greater than maxPrice', path: ['minPrice'] },
+  );
+
 export type CreateProductInput = z.infer<typeof createProductSchema>;
+export type ListProductsQuery = z.infer<typeof listProductsQuerySchema>;
