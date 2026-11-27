@@ -1,7 +1,7 @@
 import { ApiResponse } from '../../utils/ApiResponse';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { productService } from './product.service';
-import { CreateProductInput, ListProductsQuery } from './product.validation';
+import { CreateProductInput, ListProductsQuery, UpdateProductInput } from './product.validation';
 
 export const productController = {
   create: asyncHandler(async (req, res) => {
@@ -19,5 +19,16 @@ export const productController = {
     const query: ListProductsQuery = res.locals.query;
     const { products, meta } = await productService.list(query);
     ApiResponse.paginated(res, products, meta, 'Products fetched successfully');
+  }),
+
+  update: asyncHandler(async (req, res) => {
+    const input: UpdateProductInput = req.body;
+    const product = await productService.update(Number(req.params.id), input);
+    ApiResponse.success(res, product, 'Product updated successfully');
+  }),
+
+  remove: asyncHandler(async (req, res) => {
+    await productService.remove(Number(req.params.id));
+    ApiResponse.success(res, null, 'Product deleted successfully');
   }),
 };

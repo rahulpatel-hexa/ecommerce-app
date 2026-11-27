@@ -3,7 +3,8 @@ import { Prisma } from '../../generated/prisma/client';
 import { ApiError } from '../../utils/ApiError';
 import { buildPaginationMeta, getSkipTake } from '../../utils/pagination';
 import { slugify } from '../../utils/slugify';
-import { CreateProductInput, ListProductsQuery } from './product.validation';
+import { UpdateCategoryInput } from '../categories/category.validation';
+import { CreateProductInput, ListProductsQuery, UpdateProductInput } from './product.validation';
 
 const productSelect = {
   id: true,
@@ -165,5 +166,65 @@ export const productService = {
     ]);
 
     return { products, meta: buildPaginationMeta(totalItems, query) };
+  },
+
+  async update(id: number, input: UpdateProductInput) {
+    const product = await prisma.product.findFirst({
+      where: { id, deletedAt: null },
+    });
+    if (!product) {
+      throw ApiError.notFound('Product not found');
+    }
+
+    if (input.categoryId !== undefined && input.categoryId !== product.categoryId) {
+      const category = await prisma.category.findFirst({
+        where: { id: input.categoryId, isActive: true, deletedAt: null },
+      });
+      if (!category) {
+        throw ApiError.notFound('Category not found');
+      }
+    }
+
+    if (input.sku) {
+      const skuOwner = await prisma.product.findFirst({
+        where: { sku: input.sku, id: { not: id } },
+      });
+      if (skuOwner) {
+        throw ApiError.conflict('A product with this SKU already exists');
+      }
+    }
+
+    const finalPrice = new Prisma.Decimal(input.price ?? product.price);
+    const finalCompareAtPrice =
+      input.compareAtPrice === undefined ? product.compareAtPrice : input.compareAtPrice;
+
+    if (finalCompareAtPrice !== null && new Prisma.Decimal(finalCompareAtPrice).lte(finalPrice)) {
+      throw ApiError.badRequest('Compare-at price must be greater than price');
+    }
+
+    return prisma.product.update({
+      where: { id },
+      data: input,
+      select: productSelect,
+    });
+  },
+
+  async remove(id: number) {
+    const product = await prisma.product.findFirst({
+      where: { id, deletedAt: null },
+    });
+    if (!product) {
+      throw ApiError.notFound('Product not found');
+    }
+
+    await prisma.product.update({
+      where: { id },
+      data: {
+        deletedAt: new Date(),
+        isActive: false,
+        slug: `${product.slug}-deleted-${product.id}`,
+        sku: product.sku ? `${product.sku}-DELETED-${product.id}` : null,
+      },
+    });
   },
 };

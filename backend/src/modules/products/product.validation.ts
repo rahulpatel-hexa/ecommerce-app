@@ -66,5 +66,39 @@ export const listProductsQuerySchema = paginationQuerySchema
     { message: 'minPrice cannot be greater than maxPrice', path: ['minPrice'] },
   );
 
+export const updateProductSchema = z
+  .object({
+    name: z.string().trim().min(2).max(120),
+    description: z
+      .string()
+      .trim()
+      .max(5000, 'Description is too long')
+      .nullable()
+      .transform((value) => value || null),
+    price: moneySchema,
+    compareAtPrice: moneySchema.nullable(),
+    stock: z.number().int().min(0).max(1_000_000),
+    sku: z.string().trim().min(2).max(40).toUpperCase().nullable(),
+    categoryId: z.number().int().positive(),
+    isActive: z.boolean(),
+  })
+  .partial()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'At least one field is required',
+  })
+  .refine(
+    (data) =>
+      data.price === undefined ||
+      data.compareAtPrice === undefined ||
+      data.compareAtPrice === null ||
+      Number(data.compareAtPrice) > Number(data.price),
+    {
+      message: 'Compare-at price must be greater than price',
+      path: ['compareAtPrice'],
+    },
+  );
+
+export type UpdateProductInput = z.infer<typeof updateProductSchema>;
+
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 export type ListProductsQuery = z.infer<typeof listProductsQuerySchema>;

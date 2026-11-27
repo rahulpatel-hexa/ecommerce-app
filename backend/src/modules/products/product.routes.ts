@@ -4,8 +4,12 @@ import { authenticate } from '../../middlewares/auth.middleware';
 import { authorize } from '../../middlewares/role.middleware';
 import { validate } from '../../middlewares/validate.middleware';
 import { productController } from './product.controller';
-import { createProductSchema, listProductsQuerySchema } from './product.validation';
-import { slugParamSchema } from '../../validators/common.validation';
+import {
+  createProductSchema,
+  listProductsQuerySchema,
+  updateProductSchema,
+} from './product.validation';
+import { idParamSchema, slugParamSchema } from '../../validators/common.validation';
 
 const router = Router();
 
@@ -18,6 +22,22 @@ router.post(
   authorize(Role.ADMIN),
   validate({ body: createProductSchema }),
   productController.create,
+);
+
+router.patch(
+  '/:id',
+  authenticate,
+  authorize(Role.ADMIN),
+  validate({ params: idParamSchema, body: updateProductSchema }),
+  productController.update,
+);
+
+router.delete(
+  '/:id',
+  authenticate,
+  authorize(Role.ADMIN),
+  validate({ params: idParamSchema }),
+  productController.remove,
 );
 
 export default router;
