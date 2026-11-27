@@ -1,0 +1,21 @@
+-- CreateTable
+CREATE TABLE "product_images" (
+    "id" SERIAL NOT NULL,
+    "productId" INTEGER NOT NULL,
+    "key" TEXT NOT NULL,
+    "altText" TEXT,
+    "isPrimary" BOOLEAN NOT NULL DEFAULT false,
+    "sortOrder" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "product_images_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "product_images_key_key" ON "product_images"("key");
+
+-- CreateIndex
+CREATE INDEX "product_images_productId_sortOrder_idx" ON "product_images"("productId", "sortOrder");
+
+-- AddForeignKey
+ALTER TABLE "product_images" ADD CONSTRAINT "product_images_productId_fkey" FOREIGN KEY ("productId") REFERENCES "products"("id") ON DELETE CASCADE ON UPDATE CASCADE;

@@ -31,4 +31,10 @@ export const productController = {
     await productService.remove(Number(req.params.id));
     ApiResponse.success(res, null, 'Product deleted successfully');
   }),
+
+  uploadImages: asyncHandler(async (req, res) => {
+    const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+    const images = await productService.addImages(Number(req.params.id), files);
+    ApiResponse.created(res, images, 'Images uploaded successfully');
+  }),
 };

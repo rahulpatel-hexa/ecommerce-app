@@ -3,8 +3,37 @@ import { Prisma } from '../../generated/prisma/client';
 import { ApiError } from '../../utils/ApiError';
 import { buildPaginationMeta, getSkipTake } from '../../utils/pagination';
 import { slugify } from '../../utils/slugify';
-import { UpdateCategoryInput } from '../categories/category.validation';
 import { CreateProductInput, ListProductsQuery, UpdateProductInput } from './product.validation';
+import { detectImageType } from '../../utils/imageType';
+import {
+  deleteProductImage,
+  getProductImageUrl,
+  saveProductImage,
+} from '../../services/storage.service';
+
+const MAX_IMAGES_PER_PRODUCT = 8;
+
+const imageSelect = {
+  id: true,
+  key: true,
+  altText: true,
+  isPrimary: true,
+  sortOrder: true,
+} as const;
+
+const toImageResponse = (image: {
+  id: number;
+  key: string;
+  altText: string | null;
+  isPrimary: boolean;
+  sortOrder: number;
+}) => ({
+  id: image.id,
+  url: getProductImageUrl(image.key),
+  altText: image.altText,
+  isPrimary: image.isPrimary,
+  sortOrder: image.sortOrder,
+});
 
 const productSelect = {
   id: true,
@@ -226,5 +255,69 @@ export const productService = {
         sku: product.sku ? `${product.sku}-DELETED-${product.id}` : null,
       },
     });
+  },
+
+  async addImages(productId: number, files: Express.Multer.File[]) {
+    if (files.length === 0) {
+      throw ApiError.badRequest('At least one image is required');
+    }
+
+    const product = await prisma.product.findFirst({
+      where: { id: productId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!product) {
+      throw ApiError.notFound('Product not found');
+    }
+
+    const existingCount = await prisma.productImage.count({ where: { productId } });
+    if (existingCount + files.length > MAX_IMAGES_PER_PRODUCT) {
+      throw ApiError.badRequest(`A product can have at most ${MAX_IMAGES_PER_PRODUCT} images`);
+    }
+
+    const validFiles = files.map((file) => {
+      const type = detectImageType(file.buffer);
+      if (!type) {
+        throw ApiError.badRequest(`"${file.originalname}" is not a valid JPEG, PNG or WebP image`);
+      }
+      return { buffer: file.buffer, ext: type.ext };
+    });
+
+    const keys = await Promise.all(
+      validFiles.map((file) => saveProductImage(file.buffer, file.ext)),
+    );
+
+    try {
+      const images = await prisma.$transaction(async (tx) => {
+        const primaryExists =
+          (await tx.productImage.count({ where: { productId, isPrimary: true } })) > 0;
+        const lastImage = await tx.productImage.aggregate({
+          where: { productId },
+          _max: { sortOrder: true },
+        });
+        const startOrder = (lastImage._max.sortOrder ?? -1) + 1;
+
+        const created = [];
+        for (const [index, key] of keys.entries()) {
+          created.push(
+            await tx.productImage.create({
+              data: {
+                productId,
+                key,
+                isPrimary: !primaryExists && index === 0,
+                sortOrder: startOrder + index,
+              },
+              select: imageSelect,
+            }),
+          );
+        }
+        return created;
+      });
+
+      return images.map(toImageResponse);
+    } catch (error) {
+      await Promise.allSettled(keys.map((key) => deleteProductImage(key)));
+      throw error;
+    }
   },
 };

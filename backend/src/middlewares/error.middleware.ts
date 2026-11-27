@@ -4,6 +4,7 @@ import { Prisma } from '../generated/prisma/client';
 import { env } from '../config/env';
 import { HTTP_STATUS } from '../constants/httpStatus';
 import { ApiError } from '../utils/ApiError';
+import multer from 'multer';
 
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   let statusCode: number = HTTP_STATUS.INTERNAL_SERVER_ERROR;
@@ -21,6 +22,17 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
       field: issue.path.join('.'),
       message: issue.message,
     }));
+  } else if (err instanceof multer.MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      statusCode = HTTP_STATUS.PAYLOAD_TOO_LARGE;
+      message = 'Image is too large. Maximum size is 5 MB';
+    } else if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') {
+      statusCode = HTTP_STATUS.BAD_REQUEST;
+      message = 'Upload up to 5 images using the "images" field';
+    } else {
+      statusCode = HTTP_STATUS.BAD_REQUEST;
+      message = err.message;
+    }
   } else if (err instanceof Prisma.PrismaClientKnownRequestError) {
     if (err.code === 'P2002') {
       statusCode = HTTP_STATUS.CONFLICT;

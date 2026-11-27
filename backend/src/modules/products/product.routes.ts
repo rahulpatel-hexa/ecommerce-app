@@ -10,6 +10,7 @@ import {
   updateProductSchema,
 } from './product.validation';
 import { idParamSchema, slugParamSchema } from '../../validators/common.validation';
+import { imageUpload, MAX_FILES_PER_REQUEST } from '../../config/upload';
 
 const router = Router();
 
@@ -38,6 +39,15 @@ router.delete(
   authorize(Role.ADMIN),
   validate({ params: idParamSchema }),
   productController.remove,
+);
+
+router.post(
+  '/:id/images',
+  authenticate,
+  authorize(Role.ADMIN),
+  validate({ params: idParamSchema }),
+  imageUpload.array('images', MAX_FILES_PER_REQUEST),
+  productController.uploadImages,
 );
 
 export default router;
