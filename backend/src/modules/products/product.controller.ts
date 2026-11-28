@@ -45,4 +45,9 @@ export const productController = {
     );
     ApiResponse.success(res, images, 'Primary image updated successfully');
   }),
+
+  removeImage: asyncHandler(async (req, res) => {
+    await productService.removeImage(Number(req.params.id), Number(req.params.imageId));
+    ApiResponse.success(res, null, 'Image deleted successfully');
+  }),
 };

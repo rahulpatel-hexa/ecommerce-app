@@ -402,4 +402,44 @@ export const productService = {
 
     return images.map(toImageResponse);
   },
+
+  async removeImage(productId: number, imageId: number) {
+    await assertProductExists(productId);
+
+    const key = await prisma.$transaction(async (tx) => {
+      const image = await tx.productImage.findFirst({
+        where: { id: imageId, productId },
+      });
+      if (!image) {
+        throw ApiError.notFound('Image not found');
+      }
+
+      await tx.productImage.delete({
+        where: { id: image.id },
+      });
+
+      if (image.isPrimary) {
+        const nextImage = await tx.productImage.findFirst({
+          where: { productId },
+          orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+          select: { id: true },
+        });
+
+        if (nextImage) {
+          await tx.productImage.update({
+            where: { id: nextImage.id },
+            data: { isPrimary: true },
+          });
+        }
+      }
+
+      return image.key;
+    });
+
+    try {
+      await deleteProductImage(key);
+    } catch (error) {
+      console.error(`Failed to delete image file ${key}`, error);
+    }
+  },
 };

@@ -59,4 +59,12 @@ router.patch(
   productController.setPrimaryImage,
 );
 
+router.delete(
+  '/:id/images/:imageId',
+  authenticate,
+  authorize(Role.ADMIN),
+  validate({ params: productImageParamsSchema }),
+  productController.removeImage,
+);
+
 export default router;
