@@ -21,19 +21,35 @@ const imageSelect = {
   sortOrder: true,
 } as const;
 
-const toImageResponse = (image: {
-  id: number;
-  key: string;
-  altText: string | null;
-  isPrimary: boolean;
-  sortOrder: number;
-}) => ({
+type ImageRow = Prisma.ProductImageGetPayload<{ select: typeof imageSelect }>;
+
+const imageOrderBy = [
+  { isPrimary: 'desc' },
+  { sortOrder: 'asc' },
+  { id: 'asc' },
+] satisfies Prisma.ProductImageOrderByWithRelationInput[];
+
+const toImageResponse = (image: ImageRow) => ({
   id: image.id,
   url: getProductImageUrl(image.key),
   altText: image.altText,
   isPrimary: image.isPrimary,
   sortOrder: image.sortOrder,
 });
+
+// const toImageResponse = (image: {
+//   id: number;
+//   key: string;
+//   altText: string | null;
+//   isPrimary: boolean;
+//   sortOrder: number;
+// }) => ({
+//   id: image.id,
+//   url: getProductImageUrl(image.key),
+//   altText: image.altText,
+//   isPrimary: image.isPrimary,
+//   sortOrder: image.sortOrder,
+// });
 
 const productSelect = {
   id: true,
@@ -64,6 +80,7 @@ const publicProductSelect = {
   category: {
     select: { id: true, name: true, slug: true },
   },
+  images: { orderBy: imageOrderBy, select: imageSelect },
 } as const;
 
 const listProductSelect = {
@@ -77,6 +94,7 @@ const listProductSelect = {
   category: {
     select: { id: true, name: true, slug: true },
   },
+  images: { orderBy: imageOrderBy, take: 1, select: imageSelect },
 } as const;
 
 const buildListWhere = (query: ListProductsQuery): Prisma.ProductWhereInput => {
@@ -125,6 +143,25 @@ const sortOrderBy: Record<ListProductsQuery['sort'], Prisma.ProductOrderByWithRe
   price_asc: [{ price: 'asc' }, { id: 'asc' }],
   price_desc: [{ price: 'desc' }, { id: 'desc' }],
   name_asc: [{ name: 'asc' }, { id: 'asc' }],
+};
+
+const withThumbnail = <T extends { images: ImageRow[] }>(product: T) => {
+  const { images, ...rest } = product;
+  const [primaryImage] = images;
+
+  return {
+    ...rest,
+    thumbnail: primaryImage ? toImageResponse(primaryImage) : null,
+  };
+};
+
+const withImageUrls = <T extends { images: ImageRow[] }>(product: T) => {
+  const { images, ...rest } = product;
+
+  return {
+    ...rest,
+    images: images.map(toImageResponse),
+  };
 };
 
 export const productService = {
@@ -178,7 +215,7 @@ export const productService = {
     if (!product) {
       throw ApiError.notFound('Product not found');
     }
-    return product;
+    return withImageUrls(product);
   },
 
   async list(query: ListProductsQuery) {
@@ -194,7 +231,10 @@ export const productService = {
       prisma.product.count({ where }),
     ]);
 
-    return { products, meta: buildPaginationMeta(totalItems, query) };
+    return {
+      products: products.map(withThumbnail),
+      meta: buildPaginationMeta(totalItems, query),
+    };
   },
 
   async update(id: number, input: UpdateProductInput) {
