@@ -37,4 +37,12 @@ export const productController = {
     const images = await productService.addImages(Number(req.params.id), files);
     ApiResponse.created(res, images, 'Images uploaded successfully');
   }),
+
+  setPrimaryImage: asyncHandler(async (req, res) => {
+    const images = await productService.setPrimaryImage(
+      Number(req.params.id),
+      Number(req.params.imageId),
+    );
+    ApiResponse.success(res, images, 'Primary image updated successfully');
+  }),
 };

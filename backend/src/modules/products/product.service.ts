@@ -164,6 +164,16 @@ const withImageUrls = <T extends { images: ImageRow[] }>(product: T) => {
   };
 };
 
+const assertProductExists = async (productId: number) => {
+  const product = await prisma.product.findFirst({
+    where: { id: productId, deletedAt: null },
+    select: { id: true },
+  });
+  if (!product) {
+    throw ApiError.notFound('Product not found');
+  }
+};
+
 export const productService = {
   async create(input: CreateProductInput) {
     const slug = slugify(input.name);
@@ -359,5 +369,37 @@ export const productService = {
       await Promise.allSettled(keys.map((key) => deleteProductImage(key)));
       throw error;
     }
+  },
+
+  async setPrimaryImage(productId: number, imageId: number) {
+    await assertProductExists(productId);
+
+    await prisma.$transaction(async (tx) => {
+      const image = await tx.productImage.findFirst({
+        where: { id: imageId, productId },
+        select: { id: true },
+      });
+      if (!image) {
+        throw ApiError.notFound('Image not found');
+      }
+
+      await tx.productImage.updateMany({
+        where: { productId, isPrimary: true, id: { not: imageId } },
+        data: { isPrimary: false },
+      });
+
+      await tx.productImage.update({
+        where: { id: imageId },
+        data: { isPrimary: true },
+      });
+    });
+
+    const images = await prisma.productImage.findMany({
+      where: { productId },
+      orderBy: imageOrderBy,
+      select: imageSelect,
+    });
+
+    return images.map(toImageResponse);
   },
 };

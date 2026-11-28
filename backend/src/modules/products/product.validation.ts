@@ -98,6 +98,13 @@ export const updateProductSchema = z
     },
   );
 
+const idString = z.string().regex(/^\d{1,9}$/, 'Must be a positive number');
+
+export const productImageParamsSchema = z.object({
+  id: idString,
+  imageId: idString,
+});
+
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
 
 export type CreateProductInput = z.infer<typeof createProductSchema>;

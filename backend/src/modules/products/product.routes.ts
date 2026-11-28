@@ -8,6 +8,7 @@ import {
   createProductSchema,
   listProductsQuerySchema,
   updateProductSchema,
+  productImageParamsSchema,
 } from './product.validation';
 import { idParamSchema, slugParamSchema } from '../../validators/common.validation';
 import { imageUpload, MAX_FILES_PER_REQUEST } from '../../config/upload';
@@ -48,6 +49,14 @@ router.post(
   validate({ params: idParamSchema }),
   imageUpload.array('images', MAX_FILES_PER_REQUEST),
   productController.uploadImages,
+);
+
+router.patch(
+  '/:id/images/:imageId/primary',
+  authenticate,
+  authorize(Role.ADMIN),
+  validate({ params: productImageParamsSchema }),
+  productController.setPrimaryImage,
 );
 
 export default router;
