@@ -2,6 +2,9 @@ import { prisma } from '../../config/prisma';
 import { MAX_CART_ITEMS, MAX_QUANTITY_PER_ITEM } from '../../constants/cart';
 import { ApiError } from '../../utils/ApiError';
 import { AddCartItemInput } from './cart.validation';
+import { Prisma } from '../../generated/prisma/client';
+import { formatMoney } from '../../utils/money';
+import { imageOrderBy, imageSelect, toImageResponse } from '../products/product.images';
 
 const cartItemSelect = {
   id: true,
@@ -10,6 +13,62 @@ const cartItemSelect = {
     select: { id: true, name: true, slug: true, price: true, stock: true },
   },
 } as const;
+
+const cartSelect = {
+  id: true,
+  items: {
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: {
+      id: true,
+      quantity: true,
+      product: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          price: true,
+          stock: true,
+          isActive: true,
+          deletedAt: true,
+          category: { select: { isActive: true, deletedAt: true } },
+          images: { orderBy: imageOrderBy, take: 1, select: imageSelect },
+        },
+      },
+    },
+  },
+} satisfies Prisma.CartSelect;
+
+type CartRow = Prisma.CartGetPayload<{ select: typeof cartSelect }>;
+type CartItemRow = CartRow['items'][number];
+
+interface CartItemIssue {
+  code: 'UNAVAILABLE' | 'OUT_OF_STOCK' | 'INSUFFICIENT_STOCK';
+  message: string;
+  availableQuantity?: number;
+}
+
+const getItemIssue = ({ product, quantity }: CartItemRow): CartItemIssue | null => {
+  const isVisible =
+    product.isActive &&
+    product.deletedAt === null &&
+    product.category.isActive &&
+    product.category.deletedAt === null;
+
+  if (!isVisible) {
+    return { code: 'UNAVAILABLE', message: 'This product is no longer available' };
+  }
+  if (product.stock < 1) {
+    return { code: 'OUT_OF_STOCK', message: 'This product is out of stock' };
+  }
+  if (quantity > product.stock) {
+    return {
+      code: 'INSUFFICIENT_STOCK',
+      message: `Only ${product.stock} unit(s) available`,
+      availableQuantity: product.stock,
+    };
+  }
+  return null;
+};
 
 export const cartService = {
   async addItem(userId: number, input: AddCartItemInput) {
@@ -72,5 +131,57 @@ export const cartService = {
         select: cartItemSelect,
       });
     });
+  },
+
+  async getCart(userId: number) {
+    const cart = await prisma.cart.findUnique({
+      where: { userId },
+      select: cartSelect,
+    });
+
+    let subtotal = new Prisma.Decimal(0);
+    let totalQuantity = 0;
+    let hasIssues = false;
+
+    const items = [];
+
+    for (const item of cart?.items ?? []) {
+      const issue = getItemIssue(item);
+      const unitPrice = item.product.price;
+      const lineTotal = unitPrice.mul(item.quantity);
+      const [image] = item.product.images;
+
+      totalQuantity += item.quantity;
+
+      if (issue) {
+        hasIssues = true;
+      } else {
+        subtotal = subtotal.add(lineTotal);
+      }
+
+      items.push({
+        id: item.id,
+        quantity: item.quantity,
+        product: {
+          id: item.product.id,
+          name: item.product.name,
+          slug: item.product.slug,
+          thumbnail: image ? toImageResponse(image) : null,
+        },
+        unitPrice: formatMoney(unitPrice),
+        lineTotal: formatMoney(lineTotal),
+        issue,
+      });
+    }
+
+    return {
+      items,
+      summary: {
+        totalItems: items.length,
+        totalQuantity,
+        subtotal: formatMoney(subtotal),
+        hasIssues,
+      },
+    };
   },
 };

@@ -9,5 +9,6 @@ const router = Router();
 router.use(authenticate);
 
 router.post('/items', validate({ body: addCartItemSchema }), cartController.addItem);
+router.get('/', cartController.getCart);
 
 export default router;

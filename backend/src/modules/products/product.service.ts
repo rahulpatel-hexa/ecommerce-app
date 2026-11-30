@@ -5,51 +5,10 @@ import { buildPaginationMeta, getSkipTake } from '../../utils/pagination';
 import { slugify } from '../../utils/slugify';
 import { CreateProductInput, ListProductsQuery, UpdateProductInput } from './product.validation';
 import { detectImageType } from '../../utils/imageType';
-import {
-  deleteProductImage,
-  getProductImageUrl,
-  saveProductImage,
-} from '../../services/storage.service';
+import { deleteProductImage, saveProductImage } from '../../services/storage.service';
+import { imageOrderBy, imageSelect, ImageRow, toImageResponse } from './product.images';
 
 const MAX_IMAGES_PER_PRODUCT = 8;
-
-const imageSelect = {
-  id: true,
-  key: true,
-  altText: true,
-  isPrimary: true,
-  sortOrder: true,
-} as const;
-
-type ImageRow = Prisma.ProductImageGetPayload<{ select: typeof imageSelect }>;
-
-const imageOrderBy = [
-  { isPrimary: 'desc' },
-  { sortOrder: 'asc' },
-  { id: 'asc' },
-] satisfies Prisma.ProductImageOrderByWithRelationInput[];
-
-const toImageResponse = (image: ImageRow) => ({
-  id: image.id,
-  url: getProductImageUrl(image.key),
-  altText: image.altText,
-  isPrimary: image.isPrimary,
-  sortOrder: image.sortOrder,
-});
-
-// const toImageResponse = (image: {
-//   id: number;
-//   key: string;
-//   altText: string | null;
-//   isPrimary: boolean;
-//   sortOrder: number;
-// }) => ({
-//   id: image.id,
-//   url: getProductImageUrl(image.key),
-//   altText: image.altText,
-//   isPrimary: image.isPrimary,
-//   sortOrder: image.sortOrder,
-// });
 
 const productSelect = {
   id: true,
