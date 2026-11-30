@@ -5,6 +5,7 @@ import { AddCartItemInput } from './cart.validation';
 import { Prisma } from '../../generated/prisma/client';
 import { formatMoney } from '../../utils/money';
 import { imageOrderBy, imageSelect, toImageResponse } from '../products/product.images';
+import { UpdateCartItemInput } from './cart.validation';
 
 const cartItemSelect = {
   id: true,
@@ -47,16 +48,23 @@ interface CartItemIssue {
   availableQuantity?: number;
 }
 
-const getItemIssue = ({ product, quantity }: CartItemRow): CartItemIssue | null => {
-  const isVisible =
-    product.isActive &&
-    product.deletedAt === null &&
-    product.category.isActive &&
-    product.category.deletedAt === null;
+interface VisibilityFields {
+  isActive: boolean;
+  deletedAt: Date | null;
+  category: { isActive: boolean; deletedAt: Date | null };
+}
 
-  if (!isVisible) {
+const isProductVisible = (product: VisibilityFields): boolean =>
+  product.isActive &&
+  product.deletedAt === null &&
+  product.category.isActive &&
+  product.category.deletedAt === null;
+
+const getItemIssue = ({ product, quantity }: CartItemRow): CartItemIssue | null => {
+  if (!isProductVisible(product)) {
     return { code: 'UNAVAILABLE', message: 'This product is no longer available' };
   }
+
   if (product.stock < 1) {
     return { code: 'OUT_OF_STOCK', message: 'This product is out of stock' };
   }
@@ -68,6 +76,58 @@ const getItemIssue = ({ product, quantity }: CartItemRow): CartItemIssue | null 
     };
   }
   return null;
+};
+
+const fetchCart = async (userId: number) => {
+  const cart = await prisma.cart.findUnique({
+    where: { userId },
+    select: cartSelect,
+  });
+
+  let subtotal = new Prisma.Decimal(0);
+  let totalQuantity = 0;
+  let hasIssues = false;
+
+  const items = [];
+
+  for (const item of cart?.items ?? []) {
+    const issue = getItemIssue(item);
+    const unitPrice = item.product.price;
+    const lineTotal = unitPrice.mul(item.quantity);
+    const [image] = item.product.images;
+
+    totalQuantity += item.quantity;
+
+    if (issue) {
+      hasIssues = true;
+    } else {
+      subtotal = subtotal.add(lineTotal);
+    }
+
+    items.push({
+      id: item.id,
+      quantity: item.quantity,
+      product: {
+        id: item.product.id,
+        name: item.product.name,
+        slug: item.product.slug,
+        thumbnail: image ? toImageResponse(image) : null,
+      },
+      unitPrice: formatMoney(unitPrice),
+      lineTotal: formatMoney(lineTotal),
+      issue,
+    });
+  }
+
+  return {
+    items,
+    summary: {
+      totalItems: items.length,
+      totalQuantity,
+      subtotal: formatMoney(subtotal),
+      hasIssues,
+    },
+  };
 };
 
 export const cartService = {
@@ -133,55 +193,50 @@ export const cartService = {
     });
   },
 
-  async getCart(userId: number) {
-    const cart = await prisma.cart.findUnique({
-      where: { userId },
-      select: cartSelect,
+  getCart: fetchCart,
+
+  async updateItemQuantity(userId: number, itemId: number, input: UpdateCartItemInput) {
+    const item = await prisma.cartItem.findFirst({
+      where: { id: itemId, cart: { userId } },
+      select: {
+        id: true,
+        quantity: true,
+        product: {
+          select: {
+            stock: true,
+            isActive: true,
+            deletedAt: true,
+            category: { select: { isActive: true, deletedAt: true } },
+          },
+        },
+      },
     });
 
-    let subtotal = new Prisma.Decimal(0);
-    let totalQuantity = 0;
-    let hasIssues = false;
+    if (!item) {
+      throw ApiError.notFound('Cart item not found');
+    }
 
-    const items = [];
+    if (!isProductVisible(item.product)) {
+      throw ApiError.conflict(
+        'This product is no longer available. Please remove it from your cart',
+      );
+    }
 
-    for (const item of cart?.items ?? []) {
-      const issue = getItemIssue(item);
-      const unitPrice = item.product.price;
-      const lineTotal = unitPrice.mul(item.quantity);
-      const [image] = item.product.images;
+    if (input.quantity > item.product.stock) {
+      throw ApiError.conflict(
+        item.product.stock < 1
+          ? 'Product is out of stock'
+          : `Only ${item.product.stock} unit(s) available in stock`,
+      );
+    }
 
-      totalQuantity += item.quantity;
-
-      if (issue) {
-        hasIssues = true;
-      } else {
-        subtotal = subtotal.add(lineTotal);
-      }
-
-      items.push({
-        id: item.id,
-        quantity: item.quantity,
-        product: {
-          id: item.product.id,
-          name: item.product.name,
-          slug: item.product.slug,
-          thumbnail: image ? toImageResponse(image) : null,
-        },
-        unitPrice: formatMoney(unitPrice),
-        lineTotal: formatMoney(lineTotal),
-        issue,
+    if (input.quantity !== item.quantity) {
+      await prisma.cartItem.update({
+        where: { id: item.id },
+        data: { quantity: input.quantity },
       });
     }
 
-    return {
-      items,
-      summary: {
-        totalItems: items.length,
-        totalQuantity,
-        subtotal: formatMoney(subtotal),
-        hasIssues,
-      },
-    };
+    return fetchCart(userId);
   },
 };

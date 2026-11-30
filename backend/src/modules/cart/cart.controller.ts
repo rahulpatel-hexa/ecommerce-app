@@ -2,7 +2,7 @@ import { ApiResponse } from '../../utils/ApiResponse';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { requireUser } from '../../utils/requireUser';
 import { cartService } from './cart.service';
-import { AddCartItemInput } from './cart.validation';
+import { AddCartItemInput, UpdateCartItemInput } from './cart.validation';
 
 export const cartController = {
   addItem: asyncHandler(async (req, res) => {
@@ -18,5 +18,12 @@ export const cartController = {
 
     res.set('Cache-Control', 'no-store');
     ApiResponse.success(res, cart, 'Cart fetched successfully');
+  }),
+
+  updateItem: asyncHandler(async (req, res) => {
+    const user = requireUser(req);
+    const input: UpdateCartItemInput = req.body;
+    const cart = await cartService.updateItemQuantity(user.id, Number(req.params.itemId), input);
+    ApiResponse.success(res, cart, 'Cart item updated successfully');
   }),
 };
