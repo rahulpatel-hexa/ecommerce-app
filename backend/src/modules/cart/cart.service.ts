@@ -239,4 +239,24 @@ export const cartService = {
 
     return fetchCart(userId);
   },
+
+  async removeItem(userId: number, itemId: number) {
+    const { count } = await prisma.cartItem.deleteMany({
+      where: { id: itemId, cart: { userId } },
+    });
+
+    if (count === 0) {
+      throw ApiError.notFound('Cart item not found');
+    }
+
+    return fetchCart(userId);
+  },
+
+  async clearCart(userId: number) {
+    await prisma.cartItem.deleteMany({
+      where: { cart: { userId } },
+    });
+
+    return fetchCart(userId);
+  },
 };

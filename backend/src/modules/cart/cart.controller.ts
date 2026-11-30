@@ -26,4 +26,16 @@ export const cartController = {
     const cart = await cartService.updateItemQuantity(user.id, Number(req.params.itemId), input);
     ApiResponse.success(res, cart, 'Cart item updated successfully');
   }),
+
+  removeItem: asyncHandler(async (req, res) => {
+    const user = requireUser(req);
+    const cart = await cartService.removeItem(user.id, Number(req.params.itemId));
+    ApiResponse.success(res, cart, 'Item removed from cart');
+  }),
+
+  clearCart: asyncHandler(async (req, res) => {
+    const user = requireUser(req);
+    const cart = await cartService.clearCart(user.id);
+    ApiResponse.success(res, cart, 'Cart cleared successfully');
+  }),
 };

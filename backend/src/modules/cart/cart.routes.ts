@@ -15,5 +15,17 @@ router.patch(
   validate({ params: cartItemParamsSchema, body: updateCartItemSchema }),
   cartController.updateItem,
 );
+router.delete(
+  '/items/:itemId',
+  validate({ params: cartItemParamsSchema }),
+  cartController.removeItem,
+);
 
+router.delete(
+  '/items/:itemId',
+  validate({ params: cartItemParamsSchema }),
+  cartController.removeItem,
+);
+
+router.delete('/', cartController.clearCart);
 export default router;
