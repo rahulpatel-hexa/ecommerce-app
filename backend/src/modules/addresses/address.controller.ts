@@ -26,4 +26,16 @@ export const addressController = {
     const address = await addressService.update(user.id, Number(req.params.id), input);
     ApiResponse.success(res, address, 'Address updated successfully');
   }),
+
+  setDefault: asyncHandler(async (req, res) => {
+    const user = requireUser(req);
+    const address = await addressService.setDefault(user.id, Number(req.params.id));
+    ApiResponse.success(res, address, 'Default address updated successfully');
+  }),
+
+  remove: asyncHandler(async (req, res) => {
+    const user = requireUser(req);
+    const addresses = await addressService.remove(user.id, Number(req.params.id));
+    ApiResponse.success(res, addresses, 'Address deleted successfully');
+  }),
 };

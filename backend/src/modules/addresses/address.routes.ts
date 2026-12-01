@@ -15,5 +15,7 @@ router.put(
   validate({ params: idParamSchema, body: updateAddressSchema }),
   addressController.update,
 );
+router.patch('/:id/default', validate({ params: idParamSchema }), addressController.setDefault);
+router.delete('/:id', validate({ params: idParamSchema }), addressController.remove);
 
 export default router;

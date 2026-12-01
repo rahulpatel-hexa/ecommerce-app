@@ -17,6 +17,13 @@ const addressSelect = {
   updatedAt: true,
 } as const;
 
+const fetchAddresses = (userId: number) =>
+  prisma.address.findMany({
+    where: { userId },
+    orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+    select: addressSelect,
+  });
+
 export const addressService = {
   async create(userId: number, input: CreateAddressInput) {
     return prisma.$transaction(async (tx) => {
@@ -48,13 +55,7 @@ export const addressService = {
     });
   },
 
-  async list(userId: number) {
-    return prisma.address.findMany({
-      where: { userId },
-      orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
-      select: addressSelect,
-    });
-  },
+  list: fetchAddresses,
 
   async update(userId: number, addressId: number, input: UpdateAddressInput) {
     const address = await prisma.address.findFirst({
@@ -76,5 +77,60 @@ export const addressService = {
       },
       select: addressSelect,
     });
+  },
+
+  async setDefault(userId: number, addressId: number) {
+    await prisma.$transaction(async (tx) => {
+      const address = await tx.address.findFirst({
+        where: { id: addressId, userId },
+        select: { id: true },
+      });
+      if (!address) {
+        throw ApiError.notFound('Address not found');
+      }
+
+      await tx.address.updateMany({
+        where: { userId, isDefault: true, id: { not: addressId } },
+        data: { isDefault: false },
+      });
+
+      await tx.address.update({
+        where: { id: addressId },
+        data: { isDefault: true },
+      });
+    });
+
+    return fetchAddresses(userId);
+  },
+
+  async remove(userId: number, addressId: number) {
+    await prisma.$transaction(async (tx) => {
+      const address = await tx.address.findFirst({
+        where: { id: addressId, userId },
+        select: { id: true, isDefault: true },
+      });
+
+      if (!address) {
+        throw ApiError.notFound('Address not found');
+      }
+
+      await tx.address.delete({ where: { id: address.id } });
+
+      if (address.isDefault) {
+        const nextAddress = await tx.address.findFirst({
+          where: { userId },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          select: { id: true },
+        });
+
+        if (nextAddress) {
+          await tx.address.update({
+            where: { id: nextAddress.id },
+            data: { isDefault: true },
+          });
+        }
+      }
+    });
+    return fetchAddresses(userId);
   },
 };
