@@ -70,3 +70,43 @@ export const toOrderResponse = (order: OrderRow) => ({
   })),
   createdAt: order.createdAt,
 });
+
+export const orderListSelect = {
+  id: true,
+  orderNumber: true,
+  status: true,
+  paymentStatus: true,
+  paymentMethod: true,
+  totalAmount: true,
+  createdAt: true,
+  _count: { select: { items: true } },
+  items: {
+    orderBy: { id: 'asc' },
+    take: 3,
+    select: {
+      id: true,
+      productName: true,
+      productImageKey: true,
+      quantity: true,
+    },
+  },
+} satisfies Prisma.OrderSelect;
+
+export type OrderListRow = Prisma.OrderGetPayload<{ select: typeof orderListSelect }>;
+
+export const toOrderListItem = (order: OrderListRow) => ({
+  id: order.id,
+  orderNumber: order.orderNumber,
+  status: order.status,
+  paymentStatus: order.paymentStatus,
+  paymentMethod: order.paymentMethod,
+  totalAmount: formatMoney(order.totalAmount),
+  itemCount: order._count.items,
+  previewItems: order.items.map((item) => ({
+    id: item.id,
+    name: item.productName,
+    imageUrl: item.productImageKey ? getProductImageUrl(item.productImageKey) : null,
+    quantity: item.quantity,
+  })),
+  createdAt: order.createdAt,
+});

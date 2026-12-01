@@ -6,8 +6,9 @@ import { ApiError } from '../../utils/ApiError';
 import { generateOrderNumber } from '../../utils/orderNumber';
 import { imageOrderBy } from '../products/product.images';
 import { isProductVisible } from '../products/product.rules';
-import { orderSelect, toOrderResponse } from './order.mapper';
-import { CreateOrderInput } from './order.validation';
+import { orderSelect, toOrderResponse, orderListSelect, toOrderListItem } from './order.mapper';
+import { CreateOrderInput, ListOrdersQuery } from './order.validation';
+import { buildPaginationMeta, getSkipTake } from '../../utils/pagination';
 
 const cartForOrderSelect = {
   items: {
@@ -164,5 +165,28 @@ export const orderService = {
     });
 
     return toOrderResponse(order);
+  },
+
+  async list(userId: number, query: ListOrdersQuery) {
+    const where: Prisma.OrderWhereInput = { userId };
+
+    if (query.status) {
+      where.status = query.status;
+    }
+
+    const [orders, totalItems] = await prisma.$transaction([
+      prisma.order.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...getSkipTake(query),
+        select: orderListSelect,
+      }),
+      prisma.order.count({ where }),
+    ]);
+
+    return {
+      orders: orders.map(toOrderListItem),
+      meta: buildPaginationMeta(totalItems, query),
+    };
   },
 };
