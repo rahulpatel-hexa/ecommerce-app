@@ -4,6 +4,7 @@ import categoryRoutes from '../modules/categories/category.routes';
 import productRoutes from '../modules/products/product.routes';
 import cartRoutes from '../modules/cart/cart.routes';
 import addressRoutes from '../modules/addresses/address.routes';
+import orderRoutes from '../modules/orders/order.routes';
 
 const router = Router();
 
@@ -12,5 +13,6 @@ router.use('/categories', categoryRoutes);
 router.use('/products', productRoutes);
 router.use('/cart', cartRoutes);
 router.use('/addresses', addressRoutes);
+router.use('/orders', orderRoutes);
 
 export default router;

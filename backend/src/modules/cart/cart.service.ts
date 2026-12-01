@@ -6,6 +6,7 @@ import { Prisma } from '../../generated/prisma/client';
 import { formatMoney } from '../../utils/money';
 import { imageOrderBy, imageSelect, toImageResponse } from '../products/product.images';
 import { UpdateCartItemInput } from './cart.validation';
+import { isProductVisible } from '../products/product.rules';
 
 const cartItemSelect = {
   id: true,
@@ -47,18 +48,6 @@ interface CartItemIssue {
   message: string;
   availableQuantity?: number;
 }
-
-interface VisibilityFields {
-  isActive: boolean;
-  deletedAt: Date | null;
-  category: { isActive: boolean; deletedAt: Date | null };
-}
-
-const isProductVisible = (product: VisibilityFields): boolean =>
-  product.isActive &&
-  product.deletedAt === null &&
-  product.category.isActive &&
-  product.category.deletedAt === null;
 
 const getItemIssue = ({ product, quantity }: CartItemRow): CartItemIssue | null => {
   if (!isProductVisible(product)) {
