@@ -18,6 +18,19 @@ export const listOrdersQuerySchema = paginationQuerySchema.extend({
     .optional(),
 });
 
+export const cancelOrderSchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .max(200, 'Reason can be at most 200 characters')
+      .optional()
+      .transform((value) => value || undefined),
+  })
+  .default({});
+
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
+
+export type CancelOrderInput = z.infer<typeof cancelOrderSchema>;

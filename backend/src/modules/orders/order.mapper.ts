@@ -110,3 +110,25 @@ export const toOrderListItem = (order: OrderListRow) => ({
   })),
   createdAt: order.createdAt,
 });
+
+export const orderDetailSelect = {
+  ...orderSelect,
+  statusHistory: {
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: {
+      id: true,
+      toStatus: true,
+      createdAt: true,
+    },
+  },
+} satisfies Prisma.OrderSelect;
+
+export type OrderDetailRow = Prisma.OrderGetPayload<{ select: typeof orderDetailSelect }>;
+
+export const toOrderDetailResponse = (order: OrderDetailRow) => ({
+  ...toOrderResponse(order),
+  statusHistory: order.statusHistory.map((entry) => ({
+    status: entry.toStatus,
+    at: entry.createdAt,
+  })),
+});

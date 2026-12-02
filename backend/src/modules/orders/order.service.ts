@@ -1,14 +1,22 @@
 import { prisma } from '../../config/prisma';
 import { HTTP_STATUS } from '../../constants/httpStatus';
 import { FREE_SHIPPING_THRESHOLD, SHIPPING_FEE } from '../../constants/order';
-import { Prisma } from '../../generated/prisma/client';
+import { OrderStatus, PaymentStatus, Prisma } from '../../generated/prisma/client';
 import { ApiError } from '../../utils/ApiError';
 import { generateOrderNumber } from '../../utils/orderNumber';
 import { imageOrderBy } from '../products/product.images';
 import { isProductVisible } from '../products/product.rules';
-import { orderSelect, toOrderResponse, orderListSelect, toOrderListItem } from './order.mapper';
-import { CreateOrderInput, ListOrdersQuery } from './order.validation';
+import {
+  orderSelect,
+  toOrderResponse,
+  orderListSelect,
+  toOrderListItem,
+  orderDetailSelect,
+  toOrderDetailResponse,
+} from './order.mapper';
+import { CreateOrderInput, ListOrdersQuery, CancelOrderInput } from './order.validation';
 import { buildPaginationMeta, getSkipTake } from '../../utils/pagination';
+import { CUSTOMER_CANCELLABLE_STATUSES } from '../../constants/order';
 
 const cartForOrderSelect = {
   items: {
@@ -31,6 +39,33 @@ const cartForOrderSelect = {
     },
   },
 } satisfies Prisma.CartSelect;
+
+const fetchOrderDetail = async (userId: number, orderId: number) => {
+  const order = await prisma.order.findFirst({
+    where: { id: orderId, userId },
+    select: orderDetailSelect,
+  });
+
+  if (!order) {
+    throw ApiError.notFound('Order not found');
+  }
+
+  return toOrderDetailResponse(order);
+};
+
+const restoreStock = async (
+  tx: Prisma.TransactionClient,
+  items: { productId: number; quantity: number }[],
+) => {
+  const sortedItems = [...items].sort((a, b) => a.productId - b.productId);
+
+  for (const { productId, quantity } of sortedItems) {
+    await tx.product.update({
+      where: { id: productId },
+      data: { stock: { increment: quantity } },
+    });
+  }
+};
 
 export const orderService = {
   async create(userId: number, input: CreateOrderInput) {
@@ -188,5 +223,63 @@ export const orderService = {
       orders: orders.map(toOrderListItem),
       meta: buildPaginationMeta(totalItems, query),
     };
+  },
+
+  getById: fetchOrderDetail,
+
+  async cancel(userId: number, orderId: number, input: CancelOrderInput) {
+    await prisma.$transaction(async (tx) => {
+      const order = await tx.order.findFirst({
+        where: { id: orderId, userId },
+        select: {
+          id: true,
+          status: true,
+          paymentStatus: true,
+          items: { select: { productId: true, quantity: true } },
+        },
+      });
+
+      if (!order) {
+        throw ApiError.notFound('Order not found');
+      }
+      if (order.status === OrderStatus.CANCELLED) {
+        throw ApiError.conflict('This order is already cancelled');
+      }
+      if (!CUSTOMER_CANCELLABLE_STATUSES.includes(order.status)) {
+        throw ApiError.conflict('This order can no longer be cancelled');
+      }
+      if (order.paymentStatus === PaymentStatus.PAID) {
+        throw ApiError.conflict('Paid orders cannot be cancelled online. Please contact support');
+      }
+
+      const claimed = await tx.order.updateMany({
+        where: {
+          id: order.id,
+          status: { in: CUSTOMER_CANCELLABLE_STATUSES },
+          paymentStatus: { not: PaymentStatus.PAID },
+        },
+        data: {
+          status: OrderStatus.CANCELLED,
+        },
+      });
+
+      if (claimed.count === 0) {
+        throw ApiError.conflict('Order status has changed. Please refresh and try again');
+      }
+
+      await restoreStock(tx, order.items);
+
+      await tx.orderStatusHistory.create({
+        data: {
+          orderId: order.id,
+          fromStatus: order.status,
+          toStatus: OrderStatus.CANCELLED,
+          note: input.reason ?? 'Cancelled by customer',
+          changedById: userId,
+        },
+      });
+
+      return fetchOrderDetail(userId, orderId);
+    });
   },
 };
