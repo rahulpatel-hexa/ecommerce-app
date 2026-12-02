@@ -1,7 +1,8 @@
 import { ApiResponse } from '../../utils/ApiResponse';
 import { asyncHandler } from '../../utils/asyncHandler';
+import { requireUser } from '../../utils/requireUser';
 import { adminOrderService } from './order.admin.service';
-import { ListAdminOrdersQuery } from './order.admin.validation';
+import { ListAdminOrdersQuery, UpdateOrderStatusInput } from './order.admin.validation';
 
 export const adminOrderController = {
   list: asyncHandler(async (_req, res) => {
@@ -17,5 +18,12 @@ export const adminOrderController = {
 
     res.set('Cache-Control', 'no-store');
     ApiResponse.success(res, order, 'order fetched successfully');
+  }),
+
+  updateStatus: asyncHandler(async (req, res) => {
+    const admin = requireUser(req);
+    const input: UpdateOrderStatusInput = req.body;
+    const order = await adminOrderService.updateStatus(admin.id, Number(req.params.id), input);
+    ApiResponse.success(res, order, 'Order status updated successfully');
   }),
 };

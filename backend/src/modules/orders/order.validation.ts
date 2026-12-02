@@ -27,7 +27,7 @@ export const cancelOrderSchema = z
       .optional()
       .transform((value) => value || undefined),
   })
-  .default({});
+  .prefault({});
 
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
 

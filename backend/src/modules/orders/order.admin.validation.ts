@@ -29,4 +29,21 @@ export const listAdminOrdersQuerySchema = paginationQuerySchema
     path: ['from'],
   });
 
+export const updateOrderStatusSchema = z
+  .object({
+    status: z.enum(['CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED']),
+    note: z
+      .string()
+      .trim()
+      .max(200, 'Note can be at most 200 characters')
+      .optional()
+      .transform((value) => value || undefined),
+  })
+  .refine((data) => data.status !== 'CANCELLED' || (data.note && data.note.length >= 3), {
+    message: 'A reason (note) is required when cancelling an order',
+    path: ['note'],
+  });
+
+export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
+
 export type ListAdminOrdersQuery = z.infer<typeof listAdminOrdersQuerySchema>;
