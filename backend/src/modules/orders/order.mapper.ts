@@ -132,3 +132,76 @@ export const toOrderDetailResponse = (order: OrderDetailRow) => ({
     at: entry.createdAt,
   })),
 });
+
+// For Admin
+
+export const adminOrderListSelect = {
+  id: true,
+  orderNumber: true,
+  status: true,
+  paymentStatus: true,
+  paymentMethod: true,
+  totalAmount: true,
+  shipCity: true,
+  shipState: true,
+  createdAt: true,
+  _count: { select: { items: true } },
+  user: {
+    select: { id: true, name: true, email: true, phone: true },
+  },
+} satisfies Prisma.OrderSelect;
+
+export type AdminOrderListRow = Prisma.OrderGetPayload<{
+  select: typeof adminOrderListSelect;
+}>;
+
+export const toAdminOrderListItem = (order: AdminOrderListRow) => ({
+  id: order.id,
+  orderNumber: order.orderNumber,
+  status: order.status,
+  paymentStatus: order.paymentStatus,
+  paymentMethod: order.paymentMethod,
+  totalAmount: formatMoney(order.totalAmount),
+  itemCount: order._count.items,
+  customer: order.user,
+  shippingCity: order.shipCity,
+  shippingState: order.shipState,
+  createdAt: order.createdAt,
+});
+
+export const adminOrderDetailSelect = {
+  ...orderSelect,
+  user: {
+    select: { id: true, name: true, email: true, phone: true },
+  },
+  statusHistory: {
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: {
+      id: true,
+      fromStatus: true,
+      toStatus: true,
+      note: true,
+      createdAt: true,
+      changedBy: {
+        select: { id: true, name: true, role: true },
+      },
+    },
+  },
+} satisfies Prisma.OrderSelect;
+
+export type AdminOrderDetailRow = Prisma.OrderGetPayload<{
+  select: typeof adminOrderDetailSelect;
+}>;
+
+export const toAdminOrderDetailResponse = (order: AdminOrderDetailRow) => ({
+  ...toOrderResponse(order),
+  customer: order.user,
+  statusHistory: order.statusHistory.map((entry) => ({
+    id: entry.id,
+    fromStatus: entry.fromStatus,
+    toStatus: entry.toStatus,
+    note: entry.note,
+    changedBy: entry.changedBy,
+    at: entry.createdAt,
+  })),
+});
